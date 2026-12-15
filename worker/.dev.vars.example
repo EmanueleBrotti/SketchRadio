@@ -1,0 +1,16 @@
+#for testingm .dev.vars is in the gitignore
+
+#DEV_MODE=true (bypasses checks for turnstile, yt api key if they are missing)
+
+#DEV_MOCK_DURATION_SEC=120 (video duration for when the yt api key is not specified)
+
+# YOUTUBE_API_KEY= (optional in dev mode)
+# SESSION_SECRET= (long number)
+
+# ADMIN_TOKEN= (long number)
+
+ALLOWED_ORIGINS=http://localhost:5173 (for vite websocket)
+
+# used to test turnstile widget:
+# TURNSTILE_SITE_KEY=1x00000000000000000000AA
+# TURNSTILE_SECRET=1x0000000000000000000000000000000AA

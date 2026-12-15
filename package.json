@@ -1,0 +1,20 @@
+{
+  "name": "schizzoradio",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A Web Radio everyone can sketch together",
+  "workspaces": [
+    "worker",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n worker,web -c magenta,cyan \"npm run dev -w worker\" \"npm run dev -w web\"",
+    "build": "npm run build -w web",
+    "typecheck": "npm run typecheck -w worker && npm run typecheck -w web",
+    "smoke": "npm run smoke -w worker",
+    "deploy": "npm run build && npm run deploy -w worker"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0"
+  }
+}
