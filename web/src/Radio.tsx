@@ -21,6 +21,7 @@ export function Radio({ onSessionLost }: { onSessionLost: () => void }) {
     );
 
   const { current } = room;
+  const fallbackOnly = current.track.id === 0 && room.queueLength === 0;
   const key = `${current.track.videoId}@${current.startedAt}`;
   const serverNow = radio.serverNow();
   const elapsed = Math.min(
@@ -66,7 +67,7 @@ export function Radio({ onSessionLost }: { onSessionLost: () => void }) {
             </span>
             <button
               className="btn-quiet"
-              disabled={votedFor === key}
+              disabled={votedFor === key || fallbackOnly}
               onClick={() => {
                 setVotedFor(key);
                 radio.voteSkip();

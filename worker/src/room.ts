@@ -152,13 +152,23 @@ export class Room extends DurableObject<Env> {
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
     try {
-      ws.close(code === 1005 || code === 1006 ? 1000 : code, "closed");
+      ws.close(code === 1005 || code === 1006 ? 1000 : code, "chiuso");
     } catch {}
-    this.broadcastMeta(ws);
+    await this.onListenerLeft(ws);
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
-    this.broadcastMeta(ws);
+    await this.onListenerLeft(ws);
+  }
+
+  // when a listener leaves, check if new vote threshord is enough to skip the song
+  private onListenerLeft(ws: WebSocket): Promise<void> {
+    return this.serial(async () => {
+      const now = Date.now();
+      if (await this.skipIfThresholdReached(now, ws))
+        this.broadcast(this.buildState(now, ws));
+      else this.broadcastMeta(ws);
+    });
   }
 
   // ───────────────────────────── Adding a track ─────────────────────────────
@@ -285,10 +295,36 @@ export class Room extends DurableObject<Env> {
 
   // ───────────────────────────── Skipping tracks ─────────────────────────────
 
+  //if queue is empty and current track is the fallback one, voting should be disabled
+  private isFallbackOnly(): boolean {
+    return this.getCurrent()?.track.id === 0 && this.queueLength === 0;
+  }
+
+  /**
+   * Song is skipped if the current threshold is reached, called on vote and when a listener leaves
+   */
+  private async skipIfThresholdReached(
+    now: number,
+    excluding?: WebSocket,
+  ): Promise<boolean> {
+    if (this.isFallbackOnly()) return false;
+
+    const { votes, needed } = this.skipInfo(excluding);
+    if (votes === 0 || votes < needed) return false;
+    this.skipCurrent(now);
+    await this.advance(now);
+    return true;
+  }
+
   private async handleVoteSkip(ws: WebSocket, att: Attachment): Promise<void> {
     if (this.isBanned("session", att.sessionId)) return;
     const now = Date.now();
-    await this.advance(now); // for a track that actually plays
+    await this.advance(now);
+
+    if (this.isFallbackOnly()) {
+      //if queue is empty and current track is the fallback one, voting should be disabled
+      return;
+    }
 
     // 1 vote per session and track
     const already =
@@ -301,14 +337,9 @@ export class Room extends DurableObject<Env> {
       att.sessionId,
     );
 
-    const skip = this.skipInfo();
-    if (skip.votes >= skip.needed) {
-      this.skipCurrent(now);
-      await this.advance(now);
+    if (await this.skipIfThresholdReached(now))
       this.broadcast(this.buildState(now));
-    } else {
-      this.broadcastMeta();
-    }
+    else this.broadcastMeta();
   }
 
   private skipInfo(excluding?: WebSocket): SkipInfo {
