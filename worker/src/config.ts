@@ -12,7 +12,7 @@ export const FALLBACK = {
 
 export const LIMITS = {
   // allowed track duration
-  MIN_DURATION_SEC: 60,
+  MIN_DURATION_SEC: 30,
   MAX_DURATION_SEC: 600,
 
   // max queue cap, queue sent to clients
@@ -30,7 +30,7 @@ export const LIMITS = {
 
   // votes to skip current track
   SKIP_PERCENT: 0.3,
-  SKIP_MIN_VOTES: 1,
+  SKIP_MIN_VOTES: 2,
   SKIP_MAX_VOTES: 5,
 
   // session duration

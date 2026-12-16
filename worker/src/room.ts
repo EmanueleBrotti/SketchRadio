@@ -313,13 +313,14 @@ export class Room extends DurableObject<Env> {
 
   private skipInfo(excluding?: WebSocket): SkipInfo {
     const { SKIP_PERCENT, SKIP_MIN_VOTES, SKIP_MAX_VOTES } = this.limits;
+
+    const listenerCount = this.listenerCount(excluding);
     const needed = Math.min(
       SKIP_MAX_VOTES,
-      Math.max(
-        SKIP_MIN_VOTES,
-        Math.ceil(SKIP_PERCENT * this.listenerCount(excluding)),
-      ),
+      Math.max(SKIP_MIN_VOTES, Math.ceil(SKIP_PERCENT * listenerCount)),
+      listenerCount, //if there are not enough listeners to meet the min vote quota
     );
+
     const votes = Number(
       this.sql.exec("SELECT COUNT(*) AS n FROM skip_votes").one().n,
     );
