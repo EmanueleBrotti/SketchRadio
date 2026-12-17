@@ -125,23 +125,58 @@ export function Player({ current, getServerNow, requestResync }: Props) {
     const p = playerRef.current;
     if (!p) return;
     p.unMute();
-    p.setVolume(100);
+    p.setVolume(volume);
     p.playVideo();
     p.seekTo(Math.max(0, (getServerNow() - current.startedAt) / 1000), true);
     setNeedsClick(false);
   };
 
+  const [volume, setVolume] = useState(80);
+  const handleVolumeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const newVolume = Number(event.target.value);
+
+    setVolume(newVolume);
+    playerRef.current?.setVolume(newVolume);
+  };
+
+  const toggleMute = () => {
+    const newVolume = volume === 0 ? 80 : 0;
+
+    setVolume(newVolume);
+    playerRef.current?.setVolume(newVolume);
+  };
+
   return (
-    <div className="player">
-      <div className="player-frame" ref={hostRef} />
-      {needsClick && !broken && (
-        <button className="player-overlay" onClick={enableAudio}>
-          Join the Schizzo.
+    <>
+      <div className="player">
+        <div className="player-frame" ref={hostRef} />
+        {needsClick && !broken && (
+          <button className="player-overlay" onClick={enableAudio}>
+            Join the Schizzo.
+          </button>
+        )}
+        {broken && (
+          <p className="player-broken">
+            This video is broken, vote to skip it.
+          </p>
+        )}
+      </div>
+
+      <div className="volumeBox">
+        <button
+          type="button"
+          onClick={toggleMute}
+          aria-label={volume === 0 ? "Unmute" : "Mute"}>
+          {volume === 0 ? "🔇" : "🔊"}
         </button>
-      )}
-      {broken && (
-        <p className="player-broken">This video is broken, vote to skip it.</p>
-      )}
-    </div>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          value={volume}
+          onChange={handleVolumeChange}
+        />
+      </div>
+    </>
   );
 }

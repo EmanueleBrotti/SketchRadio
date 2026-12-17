@@ -288,3 +288,28 @@ button:disabled {
   gap: 1rem;
   justify-items: start;
 }
+
+.volumeBox {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  width: 100%;
+}
+
+.volumeBox input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  accent-color: var(--highlight);
+  cursor: pointer;
+  background-color: var(--playerBg);
+}
+
+.volumeBox button {
+  background: var(--bg);
+  border: none;
+  font-size: 1.5em;
+  padding: 0%;
+}
