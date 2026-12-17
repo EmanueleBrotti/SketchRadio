@@ -19,6 +19,10 @@ export const LIMITS = {
   QUEUE_SAFETY_CAP: 5000,
   QUEUE_PUBLIC_SIZE: 50,
 
+  // cooldown after adding a track: a fraction of its duration, with a minimum
+  ADD_COOLDOWN_FACTOR: 0.5,
+  ADD_COOLDOWN_MIN_SEC: 30,
+
   // failed attempt cooldown
   FAIL_COOLDOWN_BASE_SEC: 15,
   FAIL_COOLDOWN_MAX_SEC: 300,
@@ -27,6 +31,8 @@ export const LIMITS = {
   IP_ATTEMPTS_PER_HOUR: 120,
   // admin attempts each hour
   ADMIN_FAILS_PER_HOUR: 10,
+  // wrong (but well-formed) device tokens each hour, per IP
+  DEVICE_FAILS_PER_HOUR: 20,
 
   // votes to skip current track
   SKIP_PERCENT: 0.3,

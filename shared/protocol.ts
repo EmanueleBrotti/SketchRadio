@@ -45,6 +45,7 @@ export type ErrorCode =
   | "QUEUE_FULL" // queue is full
   | "ALREADY_VOTED"
   | "API_ERROR" // youtube api error
+  | "FORBIDDEN" // the device can't do this kind of action
   | "BAD_REQUEST";
 
 export type ServerMessage =

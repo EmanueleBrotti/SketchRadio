@@ -5,6 +5,7 @@
  *   GET  /api/session  check if session is valid
  *   POST /api/session  check if turnstile is valid
  *   GET  /api/ws       WebSocket → sent to durable object
+ *                      (browsers: session cookie · devices: Bearer device token)
  *   *    /admin/*      moderation endpoint, requires a token
  */
 
@@ -14,6 +15,7 @@ import {
   buildSetCookie,
   newSessionId,
   readCookie,
+  sha256Hex,
   signSession,
   timingSafeEqual,
   verifySession,
@@ -32,6 +34,20 @@ const clientIp = (request: Request) =>
   request.headers.get("CF-Connecting-IP") ?? "local";
 
 const roomStub = (env: Env) => env.ROOM.get(env.ROOM.idFromName("main"));
+
+/**
+ * Headers the Worker sets for the Room. They are ALWAYS stripped from incoming
+ * requests: a client must never be able to claim to be admin, a device, or
+ * another session.
+ */
+const INTERNAL_HEADERS = [
+  "x-session-id",
+  "x-client-ip",
+  "x-admin-ok",
+  "x-device-hash",
+];
+const stripInternal = (headers: Headers) =>
+  INTERNAL_HEADERS.forEach((h) => headers.delete(h));
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -113,6 +129,24 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
   if (request.headers.get("Upgrade") !== "websocket")
     return new Response("Requires a WebSocket", { status: 426 });
 
+  // ── Device (e.g. Raspberry Pi): one token per device, no cookie, no captcha ──
+  // We only pass the HASH of the token to the Room, which looks it up in the
+  // `devices` table and rejects (401) unknown, revoked or expired tokens.
+  const bearer = /^Bearer\s+(\S{1,200})$/i.exec(
+    request.headers.get("Authorization") ?? "",
+  )?.[1];
+  if (bearer) {
+    // Drop anything that doesn't look like one of our tokens without waking the Room
+    if (!/^srd_[0-9a-f]{64}$/.test(bearer))
+      return new Response("Device not authorized", { status: 401 });
+    const headers = new Headers(request.headers);
+    stripInternal(headers);
+    headers.set("x-device-hash", await sha256Hex(bearer));
+    headers.set("x-client-ip", clientIp(request));
+    return roomStub(env).fetch(new Request(request, { headers }));
+  }
+
+  // ── Browser ──
   const origin = request.headers.get("Origin");
   if (origin) {
     const allowed = String(env.ALLOWED_ORIGINS ?? "")
@@ -133,6 +167,7 @@ async function handleWebSocket(request: Request, env: Env): Promise<Response> {
     return new Response("Session not found or expired", { status: 401 });
 
   const headers = new Headers(request.headers);
+  stripInternal(headers);
   headers.set("x-session-id", sessionId);
   headers.set("x-client-ip", clientIp(request));
   return roomStub(env).fetch(new Request(request, { headers }));
@@ -149,6 +184,7 @@ async function handleAdmin(request: Request, env: Env): Promise<Response> {
     !!env.ADMIN_TOKEN && (await timingSafeEqual(given, env.ADMIN_TOKEN));
 
   const headers = new Headers(request.headers);
+  stripInternal(headers);
   headers.set("x-admin-ok", ok ? "1" : "0");
   headers.set("x-client-ip", clientIp(request));
   return roomStub(env).fetch(new Request(request, { headers }));

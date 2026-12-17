@@ -13,12 +13,16 @@ import type {
 } from "../../shared/protocol";
 import { parseVideoId } from "../../shared/youtube";
 import { getFallback, getLimits, type Limits } from "./config";
+import { sha256Hex } from "./session";
 import type { Env, Track } from "./types";
 import { fetchVideo, type VideoInfo } from "./youtube";
 
 interface Attachment {
-  sessionId: string;
+  sessionId: string; // empty for devices
   ip: string;
+  // "device" = device with a token (e.g. Raspberry Pi). Missing on old sockets = listener.
+  role?: "listener" | "device";
+  deviceId?: string;
 }
 
 const MESSAGES: Record<ErrorCode, string> = {
@@ -36,6 +40,7 @@ const MESSAGES: Record<ErrorCode, string> = {
   QUEUE_FULL: "Queue is full, try again later.",
   ALREADY_VOTED: "Chill, you already voted to skip this track.",
   API_ERROR: "YouTube is not responding at the moment. Please try again later.",
+  FORBIDDEN: "This device cannot perform this action.",
   BAD_REQUEST: "Invalid request.",
 };
 
@@ -51,6 +56,10 @@ export class Room extends DurableObject<Env> {
 
   private ipHits = new Map<string, { windowStart: number; count: number }>();
   private adminFails = new Map<
+    string,
+    { windowStart: number; count: number }
+  >();
+  private deviceFails = new Map<
     string,
     { windowStart: number; count: number }
   >();
@@ -76,6 +85,13 @@ export class Room extends DurableObject<Env> {
       this.sql.exec(
         `CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
       );
+      // Devices with their own token. Only the SHA-256 hash of the token is stored:
+      // if the database leaked, the tokens would still be useless. Devices are never
+      // deleted, only revoked (revoked_at), so there is a history.
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS devices (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+        scope TEXT NOT NULL DEFAULT 'listen', -- only "listen" for now: receive the state
+        created_at INTEGER NOT NULL, last_seen INTEGER, expires_at INTEGER, revoked_at INTEGER)`);
       this.queueLength = Number(
         this.sql.exec("SELECT COUNT(*) AS n FROM queue").one().n,
       );
@@ -91,22 +107,58 @@ export class Room extends DurableObject<Env> {
   }
 
   private async acceptSocket(request: Request): Promise<Response> {
+    const ip = request.headers.get("x-client-ip") ?? "local";
+
+    // Device with a token? The Worker passes us the hash of the token it received.
+    let deviceId: string | null = null;
+    const deviceHash = request.headers.get("x-device-hash");
+    if (deviceHash) {
+      const t = Date.now();
+      // Too many wrong tokens from this IP: 429 without even looking at the table
+      const w = this.deviceFails.get(ip);
+      if (
+        w &&
+        t - w.windowStart <= HOUR_MS &&
+        w.count >= this.limits.DEVICE_FAILS_PER_HOUR
+      ) {
+        return new Response("Too many attempts", { status: 429 });
+      }
+      deviceId = this.findActiveDevice(deviceHash, t);
+      if (!deviceId) {
+        this.hitWindow(this.deviceFails, ip, t, Infinity); // count the failure
+        return new Response("Device not authorized", { status: 401 });
+      }
+      // One token = one connection: if there is one already, the old one is closed
+      this.closeDeviceSockets(deviceId, 4001, "Replaced by a new connection");
+      this.sql.exec(
+        "UPDATE devices SET last_seen = ? WHERE id = ?",
+        t,
+        deviceId,
+      );
+    }
+
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 
     this.ctx.acceptWebSocket(server);
-    const attachment: Attachment = {
-      sessionId: request.headers.get("x-session-id") ?? "",
-      ip: request.headers.get("x-client-ip") ?? "local",
-    };
+    const attachment: Attachment = deviceId
+      ? { sessionId: "", ip, role: "device", deviceId }
+      : {
+          sessionId: request.headers.get("x-session-id") ?? "",
+          ip,
+          role: "listener",
+        };
     server.serializeAttachment(attachment);
 
     await this.serial(async () => {
       const now = Date.now();
       if (await this.advance(now)) this.broadcast(this.buildState(now));
       this.send(server, this.buildState(now));
-      this.sendCooldown(server, attachment.sessionId, now);
-      this.broadcastMeta(); // update number of listeners
+      if (!deviceId) {
+        // Devices are not listeners: no personal cooldown, listener count unchanged
+        this.sendCooldown(server, attachment.sessionId, now);
+        this.broadcastMeta(); // update number of listeners
+      }
     });
 
     return new Response(null, { status: 101, webSocket: client });
@@ -129,6 +181,9 @@ export class Room extends DurableObject<Env> {
 
     await this.serial(async () => {
       try {
+        // Devices receive the state and can ask for a resync, nothing else
+        if (att.role === "device" && msg.type !== "resync")
+          return this.sendError(ws, "FORBIDDEN");
         switch (msg.type) {
           case "add":
             return await this.handleAdd(ws, att, msg.url);
@@ -151,6 +206,7 @@ export class Room extends DurableObject<Env> {
   }
 
   async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    this.touchDevice(ws);
     try {
       ws.close(code === 1005 || code === 1006 ? 1000 : code, "chiuso");
     } catch {}
@@ -158,6 +214,7 @@ export class Room extends DurableObject<Env> {
   }
 
   async webSocketError(ws: WebSocket): Promise<void> {
+    this.touchDevice(ws);
     await this.onListenerLeft(ws);
   }
 
@@ -234,16 +291,16 @@ export class Room extends DurableObject<Env> {
     );
     this.queueLength++;
 
-    // add cooldown (as long as half of the track, min. 30s), reset failed cooldowns, confirm track
-    this.setCooldown(
-      sessionId,
-      now + Math.max((info.durationSec * 1000) / 2, 30 * 1000),
-      0,
+    // add cooldown (a fraction of the track, with a minimum: see LIMITS), reset failed cooldowns, confirm track
+    const cooldownMs = Math.max(
+      info.durationSec * this.limits.ADD_COOLDOWN_FACTOR * 1000,
+      this.limits.ADD_COOLDOWN_MIN_SEC * 1000,
     );
+    this.setCooldown(sessionId, now + cooldownMs, 0);
     this.pruneCooldowns(now);
     this.sendToSession(sessionId, {
       type: "cooldown",
-      remainingMs: Math.max((info.durationSec * 1000) / 2, 30 * 1000),
+      remainingMs: cooldownMs,
     });
     this.send(ws, { type: "added", title: info.title });
 
@@ -577,10 +634,58 @@ export class Room extends DurableObject<Env> {
     };
   }
 
+  // Listeners = open sockets of people. Devices do NOT count (nor in the skip threshold).
   private listenerCount(excluding?: WebSocket): number {
     return this.ctx
       .getWebSockets()
-      .filter((s) => s !== excluding && s.readyState === WebSocket.OPEN).length;
+      .filter(
+        (s) =>
+          s !== excluding &&
+          s.readyState === WebSocket.OPEN &&
+          (s.deserializeAttachment() as Attachment | null)?.role !== "device",
+      ).length;
+  }
+
+  // ───────────────────────────── Devices ─────────────────────────────
+
+  // Id of the device with this token hash, if not revoked or expired
+  private findActiveDevice(tokenHash: string, now: number): string | null {
+    const row = this.sql
+      .exec(
+        "SELECT id FROM devices WHERE token_hash = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
+        tokenHash,
+        now,
+      )
+      .toArray()[0];
+    return row ? String(row.id) : null;
+  }
+
+  // Closes every socket of a device. Codes 4000-4999 are free for applications.
+  private closeDeviceSockets(
+    deviceId: string,
+    code: number,
+    reason: string,
+  ): void {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (
+        (ws.deserializeAttachment() as Attachment | null)?.deviceId === deviceId
+      ) {
+        try {
+          ws.close(code, reason);
+        } catch {}
+      }
+    }
+  }
+
+  // Updates "last seen" when a device disconnects
+  private touchDevice(ws: WebSocket): void {
+    const id = (ws.deserializeAttachment() as Attachment | null)?.deviceId;
+    if (id)
+      this.sql.exec(
+        "UPDATE devices SET last_seen = ? WHERE id = ?",
+        Date.now(),
+        id,
+      );
   }
 
   private send(ws: WebSocket, msg: ServerMessage): void {
@@ -646,6 +751,7 @@ export class Room extends DurableObject<Env> {
 
   /**
    * Endpoint: GET /admin/state · POST /admin/skip · /admin/remove · /admin/ban · /admin/unban
+   * Devices: POST /admin/devices (create) · GET /admin/devices · POST /admin/devices/revoke
    */
   private async handleAdmin(request: Request, url: URL): Promise<Response> {
     const now = Date.now();
@@ -731,6 +837,75 @@ export class Room extends DurableObject<Env> {
             );
             this.broadcast(this.buildState(now));
           }
+          return Response.json({ ok: true });
+        }
+        // ── Devices: POST creates (the token is shown ONCE), GET lists, POST revokes ──
+        case "POST /admin/devices": {
+          const name = String(body.name ?? "")
+            .trim()
+            .slice(0, 60);
+          if (!name)
+            return Response.json(
+              { error: "name is required" },
+              { status: 400 },
+            );
+          const days = Number(body.expiresInDays); // optional: expiry in days
+          const id = crypto.randomUUID().slice(0, 8);
+          // 256 random bits. The "srd_" prefix makes it recognizable (and secret scanners notice it).
+          const token =
+            "srd_" +
+            [...crypto.getRandomValues(new Uint8Array(32))]
+              .map((b) => b.toString(16).padStart(2, "0"))
+              .join("");
+          this.sql.exec(
+            "INSERT INTO devices (id, name, token_hash, scope, created_at, expires_at) VALUES (?, ?, ?, 'listen', ?, ?)",
+            id,
+            name,
+            await sha256Hex(token),
+            now,
+            days > 0 ? now + days * 86_400_000 : null,
+          );
+          return Response.json(
+            {
+              id,
+              name,
+              token,
+              note: "The token will not be shown again: save it now.",
+            },
+            { status: 201 },
+          );
+        }
+        case "GET /admin/devices": {
+          const connected = new Set(
+            this.ctx
+              .getWebSockets()
+              .map(
+                (ws) =>
+                  (ws.deserializeAttachment() as Attachment | null)?.deviceId,
+              ),
+          );
+          const devices = this.sql
+            .exec(
+              "SELECT id, name, scope, created_at, last_seen, expires_at, revoked_at FROM devices ORDER BY created_at",
+            )
+            .toArray()
+            .map((d) => ({ ...d, connected: connected.has(String(d.id)) }));
+          return Response.json({ devices });
+        }
+        case "POST /admin/devices/revoke": {
+          const id = String(body.id ?? "");
+          const result = this.sql.exec(
+            "UPDATE devices SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+            now,
+            id,
+          );
+          result.toArray();
+          if (result.rowsWritten === 0)
+            return Response.json(
+              { error: "Device not found or already revoked" },
+              { status: 404 },
+            );
+          this.closeDeviceSockets(id, 4003, "Token revoked"); // out immediately
           return Response.json({ ok: true });
         }
         default:

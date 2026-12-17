@@ -1,6 +1,19 @@
 /**
- * Smoke test end-to-end with the real worker
+ * Smoke test end-to-end with the real worker (the one started with `wrangler dev`).
  *
+ * Start the backend with "fast" values (a few seconds, and the add-cooldown equal
+ * to the whole track so it expires quickly):
+ *
+ *   cd worker
+ *   npx wrangler dev --var DEV_MODE:true --var SESSION_SECRET:test --var ADMIN_TOKEN:admin \
+ *     --var MIN_DURATION_SEC:2 --var DEV_MOCK_DURATION_SEC:3 --var DEV_FALLBACK_DURATION_SEC:30 \
+ *     --var ADD_COOLDOWN_FACTOR:1 --var ADD_COOLDOWN_MIN_SEC:0
+ *
+ * then, from another terminal:  npm run smoke
+ *
+ * Run it directly against the Worker (port 8787): Vite only proxies /api, not /admin.
+ * The test deliberately ends by locking the admin IP (rate limit check): restart
+ * `wrangler dev` before running it again.
  */
 import WebSocket from "ws";
 
@@ -139,7 +152,7 @@ check(
 const st = await B.waitFor((m) => m.type === "state" && m.queueLength === 1);
 check(
   "the track is added to the queue, with title fetched from the server",
-  st?.queue[0]?.title === "aaaaaaaaaaa",
+  st?.queue[0]?.title === "Video aaaaaaaaaaa",
 );
 check(
   "B receives its cooldown",

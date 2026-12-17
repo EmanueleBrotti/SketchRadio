@@ -12,6 +12,7 @@
     "build": "npm run build -w web",
     "typecheck": "npm run typecheck -w worker && npm run typecheck -w web",
     "smoke": "npm run smoke -w worker",
+    "smoke:devices": "npm run smoke:devices -w worker",
     "deploy": "npm run build && npm run deploy -w worker"
   },
   "devDependencies": {
