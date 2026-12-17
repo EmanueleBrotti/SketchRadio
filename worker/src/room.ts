@@ -234,12 +234,16 @@ export class Room extends DurableObject<Env> {
     );
     this.queueLength++;
 
-    // add cooldown (as long as track), reset failed cooldowns, confirm track
-    this.setCooldown(sessionId, now + info.durationSec * 1000, 0);
+    // add cooldown (as long as half of the track, min. 30s), reset failed cooldowns, confirm track
+    this.setCooldown(
+      sessionId,
+      now + Math.max((info.durationSec * 1000) / 2, 30 * 1000),
+      0,
+    );
     this.pruneCooldowns(now);
     this.sendToSession(sessionId, {
       type: "cooldown",
-      remainingMs: info.durationSec * 1000,
+      remainingMs: Math.max((info.durationSec * 1000) / 2, 30 * 1000),
     });
     this.send(ws, { type: "added", title: info.title });
 
