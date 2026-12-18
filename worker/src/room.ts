@@ -11,8 +11,17 @@ import type {
   ServerMessage,
   SkipInfo,
 } from "../../shared/protocol";
+import {
+  FALLBACK_TRACK_ID,
+  INTERMISSION_TRACK_ID,
+} from "../../shared/protocol";
 import { parseVideoId } from "../../shared/youtube";
-import { getFallback, getLimits, type Limits } from "./config";
+import {
+  getFallback,
+  getIntermissions,
+  getLimits,
+  type Limits,
+} from "./config";
 import { sha256Hex } from "./session";
 import type { Env, Track } from "./types";
 import { fetchVideo, type VideoInfo } from "./youtube";
@@ -85,9 +94,7 @@ export class Room extends DurableObject<Env> {
       this.sql.exec(
         `CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
       );
-      // Devices with their own token. Only the SHA-256 hash of the token is stored:
-      // if the database leaked, the tokens would still be useless. Devices are never
-      // deleted, only revoked (revoked_at), so there is a history.
+      // Devices with their own token. Only the SHA-256 hash of the token is stored
       this.sql.exec(`CREATE TABLE IF NOT EXISTS devices (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
         scope TEXT NOT NULL DEFAULT 'listen', -- only "listen" for now: receive the state
@@ -109,7 +116,6 @@ export class Room extends DurableObject<Env> {
   private async acceptSocket(request: Request): Promise<Response> {
     const ip = request.headers.get("x-client-ip") ?? "local";
 
-    // Device with a token? The Worker passes us the hash of the token it received.
     let deviceId: string | null = null;
     const deviceHash = request.headers.get("x-device-hash");
     if (deviceHash) {
@@ -356,9 +362,14 @@ export class Room extends DurableObject<Env> {
 
   // ───────────────────────────── Skipping tracks ─────────────────────────────
 
-  //if queue is empty and current track is the fallback one, voting should be disabled
-  private isFallbackOnly(): boolean {
-    return this.getCurrent()?.track.id === 0 && this.queueLength === 0;
+  // Nothing to skip when the fallback plays with an empty queue, or during an
+  // intermission, otherwise spamming votes would restart the track for everybody.
+  private isUnskippable(): boolean {
+    const id = this.getCurrent()?.track.id;
+    return (
+      id === INTERMISSION_TRACK_ID ||
+      (id === FALLBACK_TRACK_ID && this.queueLength === 0)
+    );
   }
 
   /**
@@ -368,7 +379,7 @@ export class Room extends DurableObject<Env> {
     now: number,
     excluding?: WebSocket,
   ): Promise<boolean> {
-    if (this.isFallbackOnly()) return false;
+    if (this.isUnskippable()) return false;
 
     const { votes, needed } = this.skipInfo(excluding);
     if (votes === 0 || votes < needed) return false;
@@ -382,10 +393,7 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     await this.advance(now);
 
-    if (this.isFallbackOnly()) {
-      //if queue is empty and current track is the fallback one, voting should be disabled
-      return;
-    }
+    if (this.isUnskippable()) return;
 
     // 1 vote per session and track
     const already =
@@ -426,7 +434,7 @@ export class Room extends DurableObject<Env> {
     let changed = false;
 
     if (!cur) {
-      cur = await this.startNext(now, now);
+      cur = await this.startNext(now, now, null);
       changed = true;
     }
 
@@ -434,6 +442,7 @@ export class Room extends DurableObject<Env> {
       cur = await this.startNext(
         cur.startedAt + cur.track.durationSec * 1000,
         now,
+        cur,
       );
       changed = true;
     }
@@ -445,7 +454,34 @@ export class Room extends DurableObject<Env> {
     return changed;
   }
 
-  private async startNext(t: number, now: number): Promise<NowPlaying> {
+  /**
+   * Picks what starts at time `t` (the instant the previous item ended). `prev` is
+   * that previous item, or null on the very first start.
+   */
+  private async startNext(
+    t: number,
+    now: number,
+    prev: NowPlaying | null,
+  ): Promise<NowPlaying> {
+    // Intermission: rolled between two regular tracks
+    if (prev && prev.track.id > 0 && this.queueLength > 0) {
+      if (Math.random() * 100 < this.getIntermissionChance()) {
+        this.setIntermissionChance(this.limits.INTERMISSION_STARTING_FACTOR); //reset probability
+        const list = getIntermissions(this.env);
+        const pick = list[Math.floor(Math.random() * list.length)];
+
+        return {
+          track: {
+            id: INTERMISSION_TRACK_ID,
+            videoId: pick.videoId,
+            title: pick.title,
+            durationSec: pick.durationSec,
+          },
+          startedAt: t,
+        };
+      }
+    }
+
     for (;;) {
       const next = this.popQueue();
 
@@ -457,7 +493,7 @@ export class Room extends DurableObject<Env> {
         );
         return {
           track: {
-            id: 0,
+            id: FALLBACK_TRACK_ID,
             videoId: fb.videoId,
             title: fb.title,
             durationSec: fb.durationSec,
@@ -472,6 +508,11 @@ export class Room extends DurableObject<Env> {
         continue;
       }
       if (await this.stillPlayable(next)) {
+        // a regular track starts: the intermission chance goes up
+        this.setIntermissionChance(
+          this.getIntermissionChance() +
+            this.limits.INTERMISSION_INCREMENTAL_FACTOR,
+        );
         return { track: this.toPublic(next), startedAt: t };
       }
     }
@@ -514,6 +555,21 @@ export class Room extends DurableObject<Env> {
       .exec("SELECT value FROM kv WHERE key = 'current'")
       .toArray()[0];
     return row ? (JSON.parse(String(row.value)) as NowPlaying) : null;
+  }
+
+  // Intermission chance (in %). It lives in storage, to survive between calls
+  private getIntermissionChance(): number {
+    const row = this.sql
+      .exec("SELECT value FROM kv WHERE key = 'intermission_chance'")
+      .toArray()[0];
+    return row ? Number(row.value) : this.limits.INTERMISSION_STARTING_FACTOR;
+  }
+
+  private setIntermissionChance(percent: number): void {
+    this.sql.exec(
+      "INSERT OR REPLACE INTO kv (key, value) VALUES ('intermission_chance', ?)",
+      String(Math.min(100, Math.max(0, percent))),
+    );
   }
 
   private setCurrent(cur: NowPlaying): void {
@@ -870,7 +926,7 @@ export class Room extends DurableObject<Env> {
               id,
               name,
               token,
-              note: "The token will not be shown again: save it now.",
+              note: "The token will not be shown again. Save it somewhere safe.",
             },
             { status: 201 },
           );

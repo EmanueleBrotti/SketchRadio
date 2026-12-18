@@ -2,7 +2,11 @@
  * comunication protocols
  */
 
-//client side track. 0: fallback when the queue is empty.
+// ids of the tracks that are NOT in the queue (queue tracks always have id > 0)
+export const FALLBACK_TRACK_ID = 0; // plays when the queue is empty
+export const INTERMISSION_TRACK_ID = -1; // short jingle between two tracks
+
+//client side track
 export interface PublicTrack {
   id: number;
   videoId: string;

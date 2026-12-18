@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { parseVideoId } from "../../shared/youtube";
-import type { NowPlaying, PublicTrack } from "../../shared/protocol";
+import {
+  FALLBACK_TRACK_ID,
+  INTERMISSION_TRACK_ID,
+  type NowPlaying,
+  type PublicTrack,
+} from "../../shared/protocol";
 import { fmtDuration, useTick } from "./hooks";
 import { Player } from "./Player";
 import { useRadio, type Notice } from "./useRadio";
@@ -21,7 +26,10 @@ export function Radio({ onSessionLost }: { onSessionLost: () => void }) {
     );
 
   const { current } = room;
-  const fallbackOnly = current.track.id === 0 && room.queueLength === 0;
+  // nothing to skip: fallback with an empty queue, or an intermission
+  const unskippable =
+    current.track.id === INTERMISSION_TRACK_ID ||
+    (current.track.id === FALLBACK_TRACK_ID && room.queueLength === 0);
   const key = `${current.track.videoId}@${current.startedAt}`;
   const serverNow = radio.serverNow();
   const elapsed = Math.min(
@@ -51,7 +59,7 @@ export function Radio({ onSessionLost }: { onSessionLost: () => void }) {
 
         <div className="nowplaying">
           <h2 title={current.track.title}>{current.track.title}</h2>
-          {current.track.id === 0 && (
+          {current.track.id === FALLBACK_TRACK_ID && (
             <p className="hint">Queue is empty, add a new track!</p>
           )}
           <div className="bar" aria-hidden>
@@ -67,11 +75,12 @@ export function Radio({ onSessionLost }: { onSessionLost: () => void }) {
             </span>
             <button
               className="btn-quiet"
-              disabled={votedFor === key || fallbackOnly}
+              disabled={votedFor === key || unskippable}
               onClick={() => {
                 setVotedFor(key);
                 radio.voteSkip();
-              }}>
+              }}
+            >
               {votedFor === key ? "You Voted" : "Vote to Skip"} (
               {room.skip.votes}/{room.skip.needed})
             </button>

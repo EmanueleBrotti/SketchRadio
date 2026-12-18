@@ -10,6 +10,22 @@ export const FALLBACK = {
   durationSec: 218,
 };
 
+//Intermission tracks
+export const INTERMISSIONS = [
+  {
+    videoId: "nS4V7UGVQ-g",
+    title: "SchizzoRadio - Intermission",
+    channelId: "fallback",
+    durationSec: 5,
+  },
+  {
+    videoId: "pd_8xDkTxK4",
+    title: "SchizzoRadio - Intermission",
+    channelId: "fallback",
+    durationSec: 5,
+  },
+];
+
 export const LIMITS = {
   // allowed track duration
   MIN_DURATION_SEC: 30,
@@ -41,6 +57,12 @@ export const LIMITS = {
 
   // session duration
   SESSION_TTL_SEC: 6 * 3600,
+
+  // intermissions. Both values are PERCENTAGES (0-100).
+  // STARTING: resets after an intermession plays
+  // INCREMENTAL: added every time a regular track starts.
+  INTERMISSION_STARTING_FACTOR: 0,
+  INTERMISSION_INCREMENTAL_FACTOR: 2,
 } as const;
 
 export type Limits = { -readonly [K in keyof typeof LIMITS]: number };
@@ -67,6 +89,11 @@ export function getFallback(env: Env) {
   return env.DEV_MODE === "true" && override > 0
     ? { ...FALLBACK, durationSec: override }
     : FALLBACK;
+}
+
+// get intermissions
+export function getIntermissions(env: Env) {
+  return INTERMISSIONS;
 }
 
 export const isDev = (env: Env) => env.DEV_MODE === "true";

@@ -7,7 +7,8 @@
  *   cd worker
  *   npx wrangler dev --var DEV_MODE:true --var SESSION_SECRET:test --var ADMIN_TOKEN:admin \
  *     --var MIN_DURATION_SEC:2 --var DEV_MOCK_DURATION_SEC:3 --var DEV_FALLBACK_DURATION_SEC:30 \
- *     --var ADD_COOLDOWN_FACTOR:1 --var ADD_COOLDOWN_MIN_SEC:0
+ *     --var ADD_COOLDOWN_FACTOR:1 --var ADD_COOLDOWN_MIN_SEC:0 \
+ *     --var INTERMISSION_INCREMENTAL_FACTOR:0
  *
  * then, from another terminal:  npm run smoke
  *

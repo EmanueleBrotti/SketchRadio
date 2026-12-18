@@ -16,7 +16,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
 
   "vars": {
-    "TURNSTILE_SITE_KEY": "0x4AAAAAAGxDLQHguQjhlDZZ", //changed in dev mode to empty
+    //"TURNSTILE_SITE_KEY": "0x4AAAAAAGxDLQHguQjhlDZZ", //changed in dev mode to empty
+    "TURNSTILE_SITE_KEY": "",
     "ALLOWED_ORIGINS": "",
   },
 }
