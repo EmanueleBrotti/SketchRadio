@@ -6,5 +6,3 @@ by adding youtube music in a shared queue. It uses Cloudflare workers for managi
 [Try SketchRadio](https://schizzoradio.schizzoradio.workers.dev/)
 
 Admin controls & Embedded devices support are currently private. If you want to use those features, please host your own instance.
-
-> > > > > > > 656d9bb024cc29ac5d0b9ec263572c49915d14cb
