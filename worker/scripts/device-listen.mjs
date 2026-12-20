@@ -2,10 +2,10 @@
  * Small client to test connections.
  * Connects with a device token, receives the state and prints the current track.
  *
- *   to run: SKETCH_URL=https://schizzoradio.schizzoradio.workers.dev/ DEVICE_TOKEN=(DEVICE_TOKEN) node scripts/device-listen.mjs
+ *   to run: SKETCH_URL=https://sketchradio.emmab.dev DEVICE_TOKEN=(DEVICE_TOKEN) node scripts/device-listen.mjs
  *
  * To create a token (admin mode in bash)
- * export B=https://schizzoradio.schizzoradio.workers.dev/
+ * export B=https://https://sketchradio.emmab.dev
  * export H="Authorization: Bearer (ADMIN_TOKEN)"
  * curl -s -X POST -H "$H" $B/admin/devices -d '{"name":"DEVICE-NAME"}'
  * {... ,"expiresInDays":(NUM_OF_DAYS)} to add an expiration in days

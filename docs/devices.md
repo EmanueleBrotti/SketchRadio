@@ -15,7 +15,8 @@ A device is a client that **only listens**: it connects to the same websocket (`
 ## Managing devices (admin)
 
 ```bash
-H="Authorization: Bearer $ADMIN_TOKEN"; B=https://schizzoradio.schizzoradio.workers.dev #change B with your domain if you redeploy / fork this site
+H="Authorization: Bearer $ADMIN_TOKEN"; B=https://sketchradio.emmab.dev
+#change B with your domain if you redeploy / fork this site
 
 curl -H "$H" -X POST $B/admin/devices -d '{"name":"example"}'          # the token is shown ONCE
 curl -H "$H" -X POST $B/admin/devices -d '{"name":"test","expiresInDays":30}'    # expiry is optional
@@ -27,7 +28,7 @@ curl -H "$H" -X POST $B/admin/devices/revoke -d '{"id":"<id>"}'                 
 
 ```bash
 cd worker
-SKETCH_URL=https://schizzoradio.schizzoradio.workers.dev DEVICE_TOKEN=(DEVICE_TOKEN) node scripts/device-listen.mjs
+SKETCH_URL=https://sketchradio.emmab.dev DEVICE_TOKEN=(DEVICE_TOKEN) node scripts/device-listen.mjs
 ```
 
 `scripts/device-listen.mjs` is a minimal client to test the connection.
