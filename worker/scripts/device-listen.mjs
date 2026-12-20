@@ -2,7 +2,7 @@
  * Small client to test connections.
  * Connects with a device token, receives the state and prints the current track.
  *
- *   to run: SCHIZZO_URL=https://schizzoradio.schizzoradio.workers.dev/ SCHIZZO_TOKEN=(DEVICE_TOKEN) node scripts/device-listen.mjs
+ *   to run: SCHIZZO_URL=https://schizzoradio.schizzoradio.workers.dev/ DEVICE_TOKEN=(DEVICE_TOKEN) node scripts/device-listen.mjs
  *
  * To create a token (admin mode in bash)
  * export B=https://schizzoradio.schizzoradio.workers.dev/

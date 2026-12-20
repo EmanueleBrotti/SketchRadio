@@ -24,6 +24,18 @@ export const INTERMISSIONS = [
     channelId: "fallback",
     durationSec: 5,
   },
+  {
+    videoId: "WoLrmBJwE9k",
+    title: "SchizzoRadio - Intermission",
+    channelId: "fallback",
+    durationSec: 2,
+  },
+  {
+    videoId: "OksnJLklLFo",
+    title: "SchizzoRadio - Intermission",
+    channelId: "fallback",
+    durationSec: 6,
+  },
 ];
 
 export const LIMITS = {
