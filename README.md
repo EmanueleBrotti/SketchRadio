@@ -1,8 +1,8 @@
 # SketchRadio
 
-SketchRadio (SchizzoRadio in italian) is a web radio everyone can contribute to,
+SketchRadio is a web radio everyone can contribute to,
 by adding youtube music in a shared queue. It uses Cloudflare workers for managing a permanent object and Turnstile to prevent bot spam.
 
-[Try SketchRadio](https://sketchradio.emmab.dev/)
+[Try SketchRadio](https://sketchradio.emmab.workers.dev/)
 
 Admin controls & Embedded devices support are currently private. If you want to use those features, please host your own instance.
