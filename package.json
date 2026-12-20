@@ -1,8 +1,8 @@
 {
-  "name": "schizzoradio",
+  "name": "Sketchradio",
   "private": true,
   "version": "0.1.0",
-  "description": "A Web Radio everyone can sketch together",
+  "description": "A Web Radio listeners can sketch together",
   "workspaces": [
     "worker",
     "web"

@@ -14,25 +14,25 @@ export const FALLBACK = {
 export const INTERMISSIONS = [
   {
     videoId: "nS4V7UGVQ-g",
-    title: "SchizzoRadio - Intermission",
+    title: "SketchRadio - Intermission",
     channelId: "fallback",
     durationSec: 5,
   },
   {
     videoId: "pd_8xDkTxK4",
-    title: "SchizzoRadio - Intermission",
+    title: "SketchRadio - Intermission",
     channelId: "fallback",
     durationSec: 5,
   },
   {
     videoId: "WoLrmBJwE9k",
-    title: "SchizzoRadio - Intermission",
+    title: "SketchRadio - Intermission",
     channelId: "fallback",
     durationSec: 2,
   },
   {
     videoId: "OksnJLklLFo",
-    title: "SchizzoRadio - Intermission",
+    title: "SketchRadio - Intermission",
     channelId: "fallback",
     durationSec: 6,
   },

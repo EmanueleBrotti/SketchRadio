@@ -21,7 +21,7 @@ export default function App() {
   if (phase === "loading")
     return (
       <main className="gate">
-        <p>Connecting to SchizzoRadio…</p>
+        <p>Connecting to SketchRadio…</p>
       </main>
     );
   if (phase === "gate") return <Gate siteKey={siteKey} onPassed={passed} />;

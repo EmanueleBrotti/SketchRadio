@@ -27,7 +27,7 @@ curl -H "$H" -X POST $B/admin/devices/revoke -d '{"id":"<id>"}'                 
 
 ```bash
 cd worker
-SCHIZZO_URL=https://schizzoradio.schizzoradio.workers.dev DEVICE_TOKEN=(DEVICE_TOKEN) node scripts/device-listen.mjs
+SKETCH_URL=https://schizzoradio.schizzoradio.workers.dev DEVICE_TOKEN=(DEVICE_TOKEN) node scripts/device-listen.mjs
 ```
 
 `scripts/device-listen.mjs` is a minimal client to test the connection.

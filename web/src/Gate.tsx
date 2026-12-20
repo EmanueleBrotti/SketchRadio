@@ -65,9 +65,9 @@ export function Gate({
   return (
     <main className="gate">
       <h1 className="wordmark">
-        <span>Schizzo</span>Radio
+        <span>Sketch</span>Radio
       </h1>
-      <p>Welcome to the Schizzo, just a few seconds...</p>
+      <p>Welcome to the Sketch, just a few seconds...</p>
       <div ref={boxRef} />
       {error && (
         <p className="msg msg-error" role="alert">

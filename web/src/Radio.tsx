@@ -21,7 +21,7 @@ export function Radio({ onSessionLost }: { onSessionLost: () => void }) {
   if (!room)
     return (
       <main className="gate">
-        <p>Connecting to SchizzoRadio…</p>
+        <p>Connecting to SketchRadio…</p>
       </main>
     );
 
@@ -41,7 +41,7 @@ export function Radio({ onSessionLost }: { onSessionLost: () => void }) {
     <main className="radio">
       <header className="top">
         <h1 className="wordmark">
-          <span>Schizzo</span>Radio
+          <span>Sketch</span>Radio
         </h1>
         <p className="live">
           <i className={radio.connected ? "dot on" : "dot"} />
@@ -79,8 +79,7 @@ export function Radio({ onSessionLost }: { onSessionLost: () => void }) {
               onClick={() => {
                 setVotedFor(key);
                 radio.voteSkip();
-              }}
-            >
+              }}>
               {votedFor === key ? "You Voted" : "Vote to Skip"} (
               {room.skip.votes}/{room.skip.needed})
             </button>

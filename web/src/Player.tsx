@@ -152,7 +152,7 @@ export function Player({ current, getServerNow, requestResync }: Props) {
         <div className="player-frame" ref={hostRef} />
         {needsClick && !broken && (
           <button className="player-overlay" onClick={enableAudio}>
-            Join the Schizzo.
+            Join the Sketch.
           </button>
         )}
         {broken && (
